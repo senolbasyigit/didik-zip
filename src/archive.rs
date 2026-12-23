@@ -238,7 +238,9 @@ impl<'a> Entry<'a> {
     /// The Unix file mode, when the entry was made on Unix or macOS.
     pub fn unix_mode(&self) -> Option<u32> {
         let mode = self.external_attributes >> 16;
-        (matches!(self.made_by >> 8, 3 | 19) && mode != 0).then_some(mode)
+        // Some writers fill unknown attributes with ones.
+        let known = mode != 0 && mode != 0xffff;
+        (matches!(self.made_by >> 8, 3 | 19) && known).then_some(mode)
     }
     /// The entry is a symbolic link.
     pub fn is_symlink(&self) -> bool {
