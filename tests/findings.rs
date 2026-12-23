@@ -382,3 +382,41 @@ fn repeated_findings_are_counted_not_listed() {
     assert_eq!(report.omitted, [("path-traversal", Severity::High, 47)]);
     assert_eq!(report.count(Severity::High), 50);
 }
+
+#[test]
+fn sizes_that_do_not_fit() {
+    let stored = one(a().both(|h| h.size += 1));
+    assert!(stored.contains(&"stored-size-mismatch"), "{stored:?}");
+    let outside = one(a().both(|h| (h.packed, h.size) = (9999, 9999)));
+    assert!(outside.contains(&"data-outside-file"), "{outside:?}");
+
+    let zeros = vec![0u8; 101 << 20];
+    let file = Zip::new([File::packed("a", 8, run(zeros.len()), &zeros)]).build();
+    let zip = Archive::parse(&file).unwrap();
+    let report = zip.findings(&Options::default());
+    assert_eq!(report.findings[0].id, "high-ratio");
+}
+
+#[test]
+fn unusual_extra_fields() {
+    let with = |extra: Vec<u8>| one(a().central(|h| h.extra = extra.clone()));
+    assert_eq!(with(vec![1, 0, 200, 0, 5]), ["malformed-extra"]);
+    assert_eq!(with(field(0x4141, &[7; 1024])), ["large-extra-field"]);
+    assert_eq!(with(field(0x4141, &[7; 1023])), [""; 0]);
+}
+
+#[test]
+fn two_archives_in_a_row() {
+    let mut file = Zip::new([File::stored("b.txt", OTHER)]).build();
+    file.extend(Zip::new([File::stored("a.txt", OTHER)]).build());
+    let found = check(&file);
+    assert!(found.contains(&(Severity::High, "two-directories")));
+    assert!(found.contains(&(Severity::High, "unlisted-entry")));
+}
+
+#[test]
+fn a_signed_directory() {
+    let mut zip = Zip::new([a()]);
+    zip.before_end = b"PK\x05\x05\x04\0sign".to_vec();
+    assert_eq!(ids(&zip), ["directory-signature"]);
+}

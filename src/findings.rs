@@ -722,7 +722,7 @@ impl<'a> Check<'_, 'a> {
                         show(&entry.name)
                     )
                 });
-            } else if size >= 100 << 20 && size / packed.max(1) >= 200 {
+            } else if size >= 100 << 20 && size / packed.max(1) >= 100 {
                 self.add("high-ratio", Medium, Some(entry), spans, || {
                     format!(
                         "{} expands {} times to {size} bytes.",
