@@ -23,6 +23,7 @@
 pub mod apk;
 pub mod archive;
 pub mod extra;
+pub mod extract;
 pub mod findings;
 pub mod names;
 
