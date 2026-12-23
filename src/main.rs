@@ -170,7 +170,7 @@ fn list(zip: &Archive<'_>, report: &Report) -> String {
         .fold(0u64, |n, e| n.saturating_add(e.size));
     let _ = writeln!(
         out,
-        "\n{} entries, {total} bytes unpacked, {} bytes in the file",
+        "\nEntries: {}, {total} bytes unpacked, {} bytes in the file",
         zip.entries().len(),
         zip.file().len()
     );
@@ -240,7 +240,7 @@ fn extracted(zip: &Archive<'_>, outcomes: &[Outcome]) -> String {
     }
     let _ = writeln!(
         out,
-        "{files} files, {bytes} bytes written, {skipped} entries skipped"
+        "Files written: {files}, {bytes} bytes. Skipped: {skipped}"
     );
     out
 }

@@ -36,7 +36,7 @@ fn exit_codes_and_output() {
 
     let (code, out, _) = run(&[path]);
     assert_eq!(code, 0);
-    assert!(out.contains("2 entries") && out.contains("1 high, 1 medium"));
+    assert!(out.contains("Entries: 2") && out.contains("1 high, 1 medium"));
     assert!(!out.contains('\x1b'));
 
     let (code, out, _) = run(&[path, "--findings", "--fail-on", "high"]);
@@ -59,7 +59,7 @@ fn exit_codes_and_output() {
     let (code, out, _) = run(&[path, "--extract", target.to_str().unwrap()]);
     assert_eq!(code, 2);
     assert!(
-        out.contains("1 files, 4 bytes written, 1 entries skipped"),
+        out.contains("Files written: 1, 4 bytes. Skipped: 1"),
         "{out}"
     );
     assert!(target.join("b").exists());

@@ -67,6 +67,8 @@ fn headers_that_disagree() {
     );
     assert_eq!(one(a().local(|h| h.crc ^= 1)), ["crc-mismatch"]);
     assert_eq!(one(a().local(|h| h.size -= 1)), ["size-mismatch"]);
+    let empty = a().local(|h| (h.crc, h.packed) = (0, 0));
+    assert_eq!(one(empty), ["local-sizes-missing"]);
     assert_eq!(one(a().local(|h| h.method = 8)), ["method-mismatch"]);
     assert_eq!(
         one(a().local(|h| h.flags |= 1)),

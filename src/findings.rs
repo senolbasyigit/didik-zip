@@ -118,6 +118,7 @@ impl<'a> Archive<'a> {
             input: self.file().len() as u64,
             output: options.max_output,
             overlaps: false,
+            plain: HashSet::new(),
         };
         check.end_records();
         check.regions();
@@ -158,6 +159,8 @@ struct Check<'c, 'a> {
     input: u64,
     output: u64,
     overlaps: bool,
+    /// Entries that are marked as encrypted but were read and checked.
+    plain: HashSet<usize>,
 }
 
 /// A stretch of the file that something accounts for.
@@ -193,6 +196,10 @@ fn range(start: u64, end: u64) -> Span {
         offset: start,
         len: end.saturating_sub(start),
     }
+}
+
+fn count(n: u64, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 fn method_text(method: u16) -> String {
@@ -247,9 +254,10 @@ impl<'a> Check<'_, 'a> {
                 [at("end record", end.span), at("directory", zip.directory())],
                 || {
                     format!(
-                        "The end record announces {entries} entries, the directory has {found}. \
+                        "The end record announces {}, the directory has {found}. \
                          Some readers stop at the announced number, some ignore it and some \
-                         reject the file."
+                         reject the file.",
+                        count(entries, "entry", "entries")
                     )
                 },
             );
@@ -583,7 +591,12 @@ impl<'a> Check<'_, 'a> {
                     severity,
                     None,
                     [at("data before the archive", span)],
-                    || format!("{len} bytes in front of the archive: {what}. {note}"),
+                    || {
+                        format!(
+                            "{} in front of the archive: {what}. {note}",
+                            count(len as u64, "byte", "bytes")
+                        )
+                    },
                 );
             }
             Some(Owner::End) => self.add(
@@ -593,8 +606,9 @@ impl<'a> Check<'_, 'a> {
                 [at("data after the archive", span)],
                 || {
                     format!(
-                        "{len} bytes after the end of the archive. Most readers skip them, strict \
-                         ones reject the file."
+                        "{} after the end of the archive. Most readers skip that, strict ones \
+                         reject the file.",
+                        count(len as u64, "byte", "bytes")
                     )
                 },
             ),
@@ -622,7 +636,10 @@ impl<'a> Check<'_, 'a> {
                             (Owner::Signature, _) => "after the APK signing block".into(),
                             _ => "after the central directory".into(),
                         };
-                        format!("{len} bytes {place} belong to nothing in the archive.")
+                        format!(
+                            "{} {place}, not part of anything in the archive.",
+                            count(len as u64, "byte", "bytes")
+                        )
                     },
                 );
             }
@@ -652,9 +669,10 @@ impl<'a> Check<'_, 'a> {
                 ],
                 || {
                     format!(
-                        "Another end record announces {entries} entries at {directory:#x}. Which \
+                        "Another end record announces {} at {directory:#x}. Which \
                          files a program sees depends on the record it finds first and on how \
-                         strictly it checks the comment length."
+                         strictly it checks the comment length.",
+                        count(entries, "entry", "entries")
                     )
                 },
             );
@@ -1051,6 +1069,28 @@ impl<'a> Check<'_, 'a> {
         }
         // Zeros are normal when the values follow the data.
         let streamed = (local.flags | entry.flags) & FLAG_DESCRIPTOR != 0;
+        if !streamed
+            && (local.crc32, local.compressed_size) == (0, 0)
+            && (entry.crc32 != 0 || entry.compressed_size != 0)
+        {
+            self.add(
+                "local-sizes-missing",
+                Low,
+                Some(entry),
+                [
+                    at("central CRC and sizes", entry.field(16, 12)),
+                    at("local CRC and sizes", local.field(14, 12)),
+                ],
+                || {
+                    format!(
+                        "The local header of {} has no CRC and no packed size, and does not say \
+                         that they follow the data. Streaming readers fail or see an empty file.",
+                        name()
+                    )
+                },
+            );
+            return;
+        }
         let differs = |central: u64, local: u64| central != local && !(streamed && local == 0);
         if differs(entry.crc32.into(), local.crc32.into()) {
             self.add(
@@ -1241,6 +1281,9 @@ impl<'a> Check<'_, 'a> {
                 let max = usize::try_from(entry.size).unwrap_or(usize::MAX);
                 self.zip.read(entry, max).is_ok()
             };
+        if plain {
+            self.plain.insert(entry.index);
+        }
         if plain && entry.size > 0 {
             self.add("fake-encryption", High, Some(entry), spans, || {
                 format!(
@@ -1345,6 +1388,9 @@ impl<'a> Check<'_, 'a> {
             let Some(data) = entry.data else {
                 continue;
             };
+            if self.plain.contains(&entry.index) {
+                continue;
+            }
             if entry.is_encrypted() {
                 self.warn(
                     data,
