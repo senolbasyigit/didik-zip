@@ -1,0 +1,20 @@
+[package]
+name = "didik-zip"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/senolbasyigit/didik-zip"
+description = "Shows what a ZIP file hides: explains where ZIP readers disagree about the same archive, with byte offsets for every answer."
+keywords = ["zip", "security", "forensics", "apk", "jar"]
+categories = ["command-line-utilities", "parser-implementations"]
+
+[dependencies]
+didik-core = { git = "https://github.com/senolbasyigit/didik-core" }
+
+[profile.release]
+overflow-checks = true
+
+# The mutation tests run thousands of rounds.
+[profile.test]
+opt-level = 2
