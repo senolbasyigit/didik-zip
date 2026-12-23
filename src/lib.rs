@@ -32,3 +32,7 @@ pub use archive::{
 };
 pub use didik_core::Span;
 pub use findings::{Evidence, Finding, Options, Report, Severity};
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
