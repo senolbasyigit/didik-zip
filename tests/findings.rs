@@ -303,6 +303,12 @@ fn end_records() {
     zip.count_off_by = 0xffff;
     assert_eq!(ids(&zip), ["entry-count-mismatch"]);
 
+    let mut file = zip.build();
+    let size = file.len() - 10;
+    file[size] -= 10;
+    let found = check(&file);
+    assert!(found.contains(&(Severity::High, "directory-size-mismatch")));
+
     let mut zip = Zip::new([a()]);
     zip.zip64 = true;
     let mut file = zip.build();

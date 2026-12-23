@@ -75,6 +75,27 @@ fn main() -> std::io::Result<()> {
     trailing.extend(b"more data");
     write("trailing", trailing)?;
 
+    let mut cut = Zip::new([one()]);
+    cut.comment = b"a comment".to_vec();
+    let mut cut = cut.build();
+    cut.truncate(cut.len() - 4);
+    write("comment-cut", cut)?;
+
+    // The end record gives the directory the size of its first record.
+    let mut size = Zip::new([one(), File::stored("b.txt", OTHER)]).build();
+    let field = size.len() - 10;
+    size[field] /= 2;
+    write("directory-size", size)?;
+
+    write(
+        "extra",
+        Zip::new([one().both(|h| h.extra = vec![1, 0, 200, 0, 5])]).build(),
+    )?;
+    write(
+        "stored-size",
+        Zip::new([one().both(|h| h.size = 3)]).build(),
+    )?;
+
     write(
         "nul-name",
         Zip::new([File::stored("a.txt\0.jpg", SHOWN)]).build(),

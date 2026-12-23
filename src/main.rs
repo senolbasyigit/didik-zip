@@ -25,7 +25,7 @@ Without options: lists the entries and counts the findings.
                      info, low, medium, high
   --per-kind N       Most findings to show of each kind (default 5, JSON 100)
   --max-output N     Most bytes to unpack in total (default 1073741824)
-  --max-size N       Largest file to read (default 4294967296)
+  --max-size N       Largest file to read (default 1073741824)
   --help, --version
 
 Offsets are hexadecimal, counted from the start of the file, and followed by
@@ -99,7 +99,7 @@ fn run() -> Result<ExitCode, String> {
         max_output: number(&args, "--max-output", 1 << 30)?,
         per_kind: usize::try_from(per_kind).unwrap_or(usize::MAX),
     };
-    let data = cli::read_file(file, number(&args, "--max-size", 1 << 32)?)?;
+    let data = cli::read_file(file, number(&args, "--max-size", 1 << 30)?)?;
     let zip = Archive::parse(&data).map_err(|e| format!("{file}: {e}"))?;
     let report = zip.findings(&options);
 

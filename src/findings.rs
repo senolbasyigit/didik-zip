@@ -255,8 +255,7 @@ impl<'a> Check<'_, 'a> {
                 || {
                     format!(
                         "The end record announces {}, the directory has {found}. \
-                         Some readers stop at the announced number, some ignore it and some \
-                         reject the file.",
+                         Some readers ignore the number, others reject the file.",
                         count(entries, "entry", "entries")
                     )
                 },
@@ -322,8 +321,8 @@ impl<'a> Check<'_, 'a> {
                 [at("end record", end.span)],
                 || {
                     format!(
-                        "The archive comment should have {} bytes, the file ends after {}. Strict \
-                         readers do not accept this end record.",
+                        "The archive comment should have {} bytes, the file ends after {}. \
+                         Java rejects the file, most others open it.",
                         end.comment_len,
                         end.comment.len()
                     )
@@ -606,8 +605,7 @@ impl<'a> Check<'_, 'a> {
                 [at("data after the archive", span)],
                 || {
                     format!(
-                        "{} after the end of the archive. Most readers skip that, strict ones \
-                         reject the file.",
+                        "{} after the end of the archive. Readers skip that without a message.",
                         count(len as u64, "byte", "bytes")
                     )
                 },
