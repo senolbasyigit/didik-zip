@@ -20,11 +20,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod apk;
 pub mod archive;
 pub mod extra;
+pub mod findings;
 pub mod names;
 
 pub use archive::{
     Archive, Decoded, Descriptor, EndRecord, Entry, LocalHeader, Warning, Zip64End, method_name,
 };
 pub use didik_core::Span;
+pub use findings::{Evidence, Finding, Options, Report, Severity};

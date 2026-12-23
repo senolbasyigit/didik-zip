@@ -1,5 +1,6 @@
 //! Locating and reading the records of a ZIP file.
 
+use crate::apk::{self, SigningBlock};
 use crate::extra::{DateTime, ExtraField, ExtraFields, ZIP64};
 use crate::names::{self, NameEncoding};
 use didik_core::{Error, ErrorKind, Reader, Result, Span, hash, inflate};
@@ -128,6 +129,13 @@ pub struct LocalHeader<'a> {
 }
 
 impl<'a> LocalHeader<'a> {
+    /// Part of the header: `offset` counts from its start.
+    pub(crate) fn field(&self, offset: u64, len: u64) -> Span {
+        Span {
+            offset: self.span.offset + offset,
+            len,
+        }
+    }
     /// Where the name is.
     pub fn name_span(&self) -> Span {
         Span {
@@ -215,6 +223,13 @@ impl<'a> Entry<'a> {
     pub fn extra(&self) -> ExtraFields<'a> {
         let name = self.name_span();
         ExtraFields::new(self.raw_extra, name.offset + name.len)
+    }
+    /// Part of the central record: `offset` counts from its start.
+    pub(crate) fn field(&self, offset: u64, len: u64) -> Span {
+        Span {
+            offset: self.central.offset + offset,
+            len,
+        }
     }
     /// The entry names a directory.
     pub fn is_dir(&self) -> bool {
@@ -371,6 +386,10 @@ impl<'a> Archive<'a> {
     /// when something was put in front of a finished archive.
     pub fn base(&self) -> i64 {
         self.base
+    }
+    /// The APK signing block in front of the central directory.
+    pub fn signing_block(&self) -> Option<SigningBlock> {
+        apk::find(self.data, self.directory.offset)
     }
     /// What could not be read.
     pub fn warnings(&self) -> &[Warning] {

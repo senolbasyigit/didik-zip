@@ -1,6 +1,8 @@
 //! Decoding entry names, which ZIP stores as bytes with only a hint of a charset.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 /// How the bytes of a name were turned into text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +55,76 @@ pub fn decode(raw: &[u8], marked_utf8: bool) -> (Cow<'_, str>, NameEncoding) {
     }
 }
 
+/// Combining marks, each with pairs of a letter and its composed form. Covers
+/// Latin, Greek and Cyrillic up to U+052F.
+#[rustfmt::skip]
+const COMPOSED: &[(char, &str)] = &[
+    ('\u{300}', "AÀEÈIÌOÒUÙaàeèiìoòuùÜǛüǜNǸnǹЕЀИЍеѐиѝ"),
+    ('\u{301}', "AÁEÉIÍOÓUÚYÝaáeéiíoóuúyýCĆcćLĹlĺNŃnńRŔrŕSŚsśZŹzźÜǗüǘGǴgǵÅǺåǻÆǼæǽØǾøǿ̈̈́¨΅ΑΆΕΈΗΉΙΊΟΌΥΎΩΏϊΐαάεέηήιίϋΰοόυύωώϒϓГЃКЌгѓкќ"),
+    ('\u{302}', "AÂEÊIÎOÔUÛaâeêiîoôuûCĈcĉGĜgĝHĤhĥJĴjĵSŜsŝWŴwŵYŶyŷ"),
+    ('\u{303}', "AÃNÑOÕaãnñoõIĨiĩUŨuũ"),
+    ('\u{304}', "AĀaāEĒeēIĪiīOŌoōUŪuūÜǕüǖÄǞäǟȦǠȧǡÆǢæǣǪǬǫǭÖȪöȫÕȬõȭȮȰȯȱYȲyȳИӢиӣУӮуӯ"),
+    ('\u{306}', "AĂaăEĔeĕGĞgğIĬiĭOŎoŏUŬuŭУЎИЙийуўЖӁжӂАӐаӑЕӖеӗ"),
+    ('\u{307}', "CĊcċEĖeėGĠgġIİZŻzżAȦaȧOȮoȯ"),
+    ('\u{308}', "AÄEËIÏOÖUÜaäeëiïoöuüyÿYŸΙΪΥΫιϊυϋϒϔЕЁІЇеёіїАӒаӓӘӚәӛЖӜжӝЗӞзӟИӤиӥОӦоӧӨӪөӫЭӬэӭУӰуӱЧӴчӵЫӸыӹ"),
+    ('\u{30a}', "AÅaåUŮuů"),
+    ('\u{30b}', "OŐoőUŰuűУӲуӳ"),
+    ('\u{30c}', "CČcčDĎdďEĚeěLĽlľNŇnňRŘrřSŠsšTŤtťZŽzžAǍaǎIǏiǐOǑoǒUǓuǔÜǙüǚGǦgǧKǨkǩƷǮʒǯjǰHȞhȟ"),
+    ('\u{30f}', "AȀaȁEȄeȅIȈiȉOȌoȍRȐrȑUȔuȕѴѶѵѷ"),
+    ('\u{311}', "AȂaȃEȆeȇIȊiȋOȎoȏRȒrȓUȖuȗ"),
+    ('\u{31b}', "OƠoơUƯuư"),
+    ('\u{326}', "SȘsșTȚtț"),
+    ('\u{327}', "CÇcçGĢgģKĶkķLĻlļNŅnņRŖrŗSŞsşTŢtţEȨeȩ"),
+    ('\u{328}', "AĄaąEĘeęIĮiįUŲuųOǪoǫ"),
+];
+
+fn push_decomposed(out: &mut String, c: char) {
+    static TABLE: OnceLock<HashMap<char, (char, char)>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        let mut table = HashMap::new();
+        for &(mark, pairs) in COMPOSED {
+            let mut chars = pairs.chars();
+            while let (Some(letter), Some(composed)) = (chars.next(), chars.next()) {
+                table.insert(composed, (letter, mark));
+            }
+        }
+        table
+    });
+    let (mut c, mut marks) = (c, Vec::new());
+    while let Some(&(letter, mark)) = table.get(&c) {
+        marks.push(mark);
+        c = letter;
+    }
+    out.push(c);
+    out.extend(marks.iter().rev());
+}
+
+/// The parts of a path that name something: no empty parts and no `.`.
+/// Backslashes count as separators, as they do on Windows.
+pub fn parts(name: &str) -> impl Iterator<Item = &str> {
+    name.split(['/', '\\'])
+        .filter(|part| !part.is_empty() && *part != ".")
+}
+
+/// The same for all names that are one file on a file system that ignores
+/// case, trailing dots and spaces, and Unicode normalisation.
+pub fn collision_key(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for part in parts(name) {
+        if !out.is_empty() {
+            out.push('/');
+        }
+        for c in part.trim_end_matches(['.', ' ']).chars() {
+            if c.is_ascii() {
+                out.push(c.to_ascii_lowercase());
+            } else {
+                c.to_lowercase().for_each(|c| push_decomposed(&mut out, c));
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,5 +144,17 @@ mod tests {
         assert_eq!(decode("ş".as_bytes(), true).1, NameEncoding::Utf8);
         assert_eq!(decode("ş".as_bytes(), false).1, NameEncoding::Utf8Unmarked);
         assert_eq!(decode(b"a\xff", true).0, "a\u{fffd}");
+    }
+
+    #[test]
+    fn collisions() {
+        let same = |a, b| collision_key(a) == collision_key(b);
+        assert!(same("Dir/A.TXT", "dir\\a.txt"));
+        assert!(same("a/./b", "a//b"));
+        assert!(same("a.txt. ", "a.txt"));
+        assert!(same("\u{15f}", "s\u{327}"));
+        assert!(same("\u{1d6}", "u\u{308}\u{304}"));
+        assert!(!same("a/b", "ab"));
+        assert!(!same("s", "\u{15f}"));
     }
 }
